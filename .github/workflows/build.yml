@@ -91,6 +91,7 @@ jobs:
             exit 1
           fi
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -E "^(package|sdkVersion|targetSdkVersion|native-code)" || true
           unzip -l "$APK" > apk-contents.txt
           for entry in \
             "assets/rootfs.7z" \
@@ -115,6 +116,7 @@ jobs:
           mkdir -p "dist/$ART"
           cp app/build/outputs/apk/release/app-release.apk "dist/$ART/$ART.apk"
           cp apk-contents.txt "dist/$ART/apk-contents.txt" || true
+          sha256sum "dist/$ART/$ART.apk" | cut -d' ' -f1 > "dist/$ART/sha256.txt"
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
