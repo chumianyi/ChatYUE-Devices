@@ -19,7 +19,7 @@ Android 客户端，Kotlin + Jetpack Compose + Miuix。内置 twoyi 引擎在本
 
 唯一构建线在 GitHub Actions（`.github/workflows/build.yml`）：推送 `main` 后自动拉取 ROM、编译、签名并上传 APK。
 
-本地复现需要 JDK 21、Android SDK Platform 37、Build Tools 37.0.0：
+本地复现需要 JDK 21、Android SDK Platform 36、Build Tools 36.1.0：
 
 ```bash
 # 获取两仪 ROM（约 200MB，不入库）

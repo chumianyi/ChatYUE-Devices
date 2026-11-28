@@ -6,8 +6,8 @@ plugins {
 
 android {
     namespace = "io.chatyue"
-    compileSdk = 37
-    buildToolsVersion = "37.0.0"
+    compileSdk = 36
+    buildToolsVersion = "36.1.0"
 
     defaultConfig {
         applicationId = "io.chatyue"
