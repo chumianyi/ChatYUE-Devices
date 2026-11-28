@@ -58,6 +58,7 @@ class PhoneActor(
             var finished = false
             var prevTexts: List<String> = emptyList()
             var prevLabel: String? = null
+            var softFails = 0
             for (i in 0 until maxSteps) {
                 if (!isActive) return@launch
                 onBusy("正在读屏幕…")
@@ -87,14 +88,23 @@ class PhoneActor(
                 val decision = try {
                     Cloud.phoneAct(cookie, task, b64, scaled.width, scaled.height, i, history, payload)
                 } catch (t: Throwable) {
-                    onStep(PhoneStep(i, "调用视觉模型失败", "—", thumb(shot), t.message ?: "请求失败"))
-                    onDone("视觉模型没有返回结果：" + (t.message ?: "未知错误"), false)
-                    return@launch
+                    // 单次没拿到可用动作不算终局，连续失败才停下
+                    softFails++
+                    onStep(PhoneStep(i, "这一步没有拿到可用动作", "重试", thumb(shot), t.message ?: "请求失败"))
+                    if (softFails >= 3) {
+                        onDone("视觉模型连续三次没有给出可用动作：" + (t.message ?: "未知错误"), false)
+                        return@launch
+                    }
+                    delay(600)
+                    continue
                 }
+                softFails = 0
                 if (!isActive) return@launch
                 val action = decision.action
                 val type = action.optString("type")
-                val label = describe(action)
+                var label = describe(action)
+                val note = action.optString("note")
+                if (note.isNotBlank()) label = "$label（$note）"
                 val executed = execute(action, scaled.width, scaled.height)
                 onStep(PhoneStep(i, decision.thought, label, thumb(shot), if (executed) "" else "动作未执行"))
                 history.add(label)

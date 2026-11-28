@@ -263,7 +263,9 @@ def parse_action(raw, width, height, elements=None):
                 continue
         item = (elements or {}).get(eid) if eid is not None else None
         if not item:
-            return None, thought
+            # 编号不存在时不要判失败，回一个带说明的等待，让上一步的反馈进历史，下一帧重新判断
+            return {"type": "wait", "ms": 400,
+                    "note": "元素编号 #%s 不在清单里" % (eid,)}, thought
         label, x1, y1, x2, y2 = item
         return {"type": "tap",
                 "x": round(min(width - 1.0, (x1 + x2) / 2.0), 1),
