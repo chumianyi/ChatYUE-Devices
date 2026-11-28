@@ -201,6 +201,15 @@ fun DeviceScreen(
                         if (showLog) logText = Vm.logTail(ctx)
                     },
                     onBoot = { boot() },
+                    onCopyHint = {
+                        val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(
+                            android.content.ClipData.newPlainText(
+                                "ChatYUE",
+                                "adb shell settings put global settings_enable_monitor_phantom_procs false"
+                            )
+                        )
+                    },
                     romSize = remember(Vm.state) { folderSize(RomManager.getRootfsDir(ctx)) }
                 )
                 VmState.EXTRACTING -> BootingStage(status = Vm.status)
@@ -407,6 +416,7 @@ private fun IdleStage(
     logText: String,
     onToggleLog: () -> Unit,
     onBoot: () -> Unit,
+    onCopyHint: () -> Unit,
     romSize: Long
 ) {
     Column(
@@ -471,6 +481,16 @@ private fun IdleStage(
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.55f),
                 modifier = Modifier.clickable(onClick = onToggleLog).padding(4.dp)
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Android 12 以上若反复开机失败：解锁开发者选项后执行\n" +
+                    "adb shell settings put global settings_enable_monitor_phantom_procs false\n" +
+                    "（点此复制）",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.5f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.clickable(onClick = onCopyHint).padding(horizontal = 8.dp)
             )
             if (showLog) {
                 Text(
