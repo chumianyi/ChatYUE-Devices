@@ -21,14 +21,9 @@ android {
             abiFilters += "arm64-v8a"
         }
 
-        // 云端地址种子与 GLM Key 由 CI 从 Secret 注入；本地缺省留空串
-        val cloudSeed = System.getenv("CLOUD_SEED") ?: ""
-        val glmKey = System.getenv("GLM_KEY") ?: ""
+        // 模型密钥只放服务端，客户端仅保留云端入口地址
         val cloudHost = System.getenv("CLOUD_HOST") ?: "103.236.99.177:24512"
-        buildConfigField("String", "CLOUD_SEED", "\"$cloudSeed\"")
-        buildConfigField("String", "GLM_KEY", "\"$glmKey\"")
         buildConfigField("String", "CLOUD_HOST", "\"$cloudHost\"")
-        buildConfigField("String", "IMAGE_MODEL", "\"cogview-3-flash\"")
     }
 
     signingConfigs {

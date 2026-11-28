@@ -116,6 +116,12 @@ private fun AppShell(
 
     val allAgents = remember(sessionTick) { AgentRepo.all(ctx) }
     val current = allAgents.find { it.id == agentId } ?: allAgents.firstOrNull()
+    LaunchedEffect(current?.id) {
+        if (current != null && current.id != agentId) {
+            agentId = current.id
+            Store.setLastAgent(ctx, current.id)
+        }
+    }
 
     LaunchedEffect(Unit) {
         AgentRepo.seedAvatars(ctx)

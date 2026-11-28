@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: chatyue-build-${{ github.ref }}
@@ -18,8 +18,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      CLOUD_SEED: ${{ secrets.CLOUD_SEED }}
-      GLM_KEY: ${{ secrets.GLM_KEY }}
       SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
       SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
       SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
@@ -49,6 +47,12 @@ jobs:
           printf '%s' "${{ secrets.SIGNING_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/chatyue-release.jks"
           echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/chatyue-release.jks" >> "$GITHUB_ENV"
 
+      - name: Cache twoyi rootfs
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/assets/rootfs.7z
+          key: twoyi-rootfs-0.5.4-202007512
+
       - name: Fetch twoyi rootfs
         run: |
           set -euo pipefail
@@ -75,7 +79,7 @@ jobs:
           chmod +x gradlew
           ./gradlew :app:assembleRelease --no-daemon --stacktrace
 
-      - name: Verify APK contents and size
+      - name: Verify APK contents, signature and size
         id: verify
         run: |
           set -euo pipefail
@@ -86,9 +90,14 @@ jobs:
             echo "APK 小于 200MB，终止构建" >&2
             exit 1
           fi
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$APK"
           unzip -l "$APK" > apk-contents.txt
           for entry in \
             "assets/rootfs.7z" \
+            "assets/agents/mozhou.jpg" \
+            "assets/agents/qingwu.jpg" \
+            "assets/agents/bailu.jpg" \
+            "assets/agents/yantai.jpg" \
             "lib/arm64-v8a/libtwoyi.so" \
             "lib/arm64-v8a/libadb.so" \
             "lib/arm64-v8a/libOpenglRender.so" \
@@ -102,24 +111,45 @@ jobs:
       - name: Stage release artifact
         run: |
           set -euo pipefail
-          ART="ChatYUE-4.0-arm64-${{ github.run_number }}"
+          ART="ChatYUE-4.1-arm64-${{ github.run_number }}"
           mkdir -p "dist/$ART"
           cp app/build/outputs/apk/release/app-release.apk "dist/$ART/$ART.apk"
           cp apk-contents.txt "dist/$ART/apk-contents.txt" || true
 
-      - name: Upload release artifact
+      - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ChatYUE-4.0-arm64-${{ github.run_number }}-apk
+          name: ChatYUE-4.1-arm64-${{ github.run_number }}-apk
           path: dist/
           retention-days: 30
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v4.1.${{ github.run_number }}
+          name: ChatYUE 4.1 · ${{ github.run_number }}
+          draft: false
+          prerelease: false
+          body: |
+            ChatYUE 概念版 4.1（构建 ${{ github.run_number }}）
+
+            - 系统：Android 15（API 35）及以上，arm64-v8a
+            - 大小：${{ steps.verify.outputs.apk_size }} 字节
+            - SHA256：`${{ steps.verify.outputs.apk_sha256 }}`
+            - 引擎：两仪 0.5.4 + 官方 ROM（随包内置，解压到应用私有目录）
+            - 云端智能体 4 个，头像由图片模型生成；自建智能体只存本机
+            - 设备页可让智能体看屏幕、点击、滑动
+
+            安装前允许未知来源；首次启动会在本机解压约 200MB 镜像。
+          files: dist/ChatYUE-4.1-arm64-${{ github.run_number }}/ChatYUE-4.1-arm64-${{ github.run_number }}.apk
 
       - name: Job summary
         run: |
           {
             echo "## ChatYUE 构建结果"
             echo "- Run: ${{ github.run_id }} (#${{ github.run_number }})"
-            echo "- APK: ChatYUE-4.0-arm64-${{ github.run_number }}.apk"
+            echo "- APK: ChatYUE-4.1-arm64-${{ github.run_number }}.apk"
             echo "- 大小: ${{ steps.verify.outputs.apk_size }} 字节"
             echo "- SHA256: \`${{ steps.verify.outputs.apk_sha256 }}\`"
+            echo "- Release: v4.1.${{ github.run_number }}"
           } >> "$GITHUB_STEP_SUMMARY"

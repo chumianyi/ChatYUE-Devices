@@ -1,0 +1,44 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 24514,
+    "path": "/chatyue",
+    "db_path": "/opt/chatyue-tcp/data/chat.db",
+    "log_file": "/var/log/chatyue-tcp.log",
+    "session_days": 30,
+    "max_frame_bytes": 8388608,
+    "sync_messages_per_conv": 200,
+    "max_history_messages": 40,
+    "max_history_chars": 12000,
+    "max_content_chars": 8000
+  },
+  "llm": {
+    "url": "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+    "api_key": "",
+    "timeout": 600,
+    "connect_timeout": 20,
+    "temperature": 0.7,
+    "models": {
+      "thinking": "GLM-4.1V-Thinking-Flash",
+      "fast": "glm-4.7-flash",
+      "vision": "GLM-4.1V-Thinking-Flash"
+    }
+  },
+  "image": {
+    "endpoint": "https://open.bigmodel.cn/api/paas/v4/images/generations",
+    "model": "cogview-3-flash",
+    "size": "1024x1024",
+    "avatar_dir": "/opt/chatyue-tcp/avatars",
+    "max_side": 512,
+    "jpeg_quality": 82,
+    "timeout": 60,
+    "max_prompt_chars": 1000
+  },
+  "search": {
+    "enabled": true,
+    "endpoint": "https://cn.bing.com/search",
+    "top_n": 5,
+    "timeout": 15,
+    "market": "zh-CN"
+  }
+}
