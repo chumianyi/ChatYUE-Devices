@@ -139,6 +139,32 @@ object Vm {
         }
     }
 
+    fun reset() {
+        if (state == VmState.RUNNING || state == VmState.BOOTING) return
+        state = VmState.IDLE
+        status = "容器未启动"
+        error = ""
+    }
+
+    /** 释放容器进程：渲染窗口销毁后，容器进程也要收掉，下次启动才是干净的一次开机。 */
+    fun shutdownContainer(ctx: Context) {
+        Thread {
+            try {
+                io.twoyi.utils.ShellUtil.newSh().newJob()
+                    .add("ps -A -o PID,NAME | grep loader64 | grep -v grep | awk '{print \$1}' | xargs -r kill -9")
+                    .exec()
+            } catch (_: Throwable) {
+            }
+            try {
+                io.twoyi.utils.ShellUtil.newSh().newJob()
+                    .add("ps -A -o PID,NAME | grep -E 'libloader|rootfs' | grep -v grep | awk '{print \$1}' | xargs -r kill -9")
+                    .exec()
+            } catch (_: Throwable) {
+            }
+            TwoyiStatusManager.getInstance().reset()
+        }.start()
+    }
+
     fun logTail(ctx: Context, lines: Int = 40): String {
         val files = listOf(File(ctx.dataDir, "last_kmsg"), File(ctx.dataDir, "kmsg"))
         for (f in files) {
@@ -223,6 +249,7 @@ class VmSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Call
         initialized = false
         Vm.unbind(this)
         Vm.markDetached()
+        Vm.shutdownContainer(context.applicationContext)
     }
 }
 

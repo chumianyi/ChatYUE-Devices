@@ -108,8 +108,16 @@ fun DeviceScreen(
         )
     }
 
+    val activity = ctx as? android.app.Activity
     DisposableEffect(Unit) {
-        onDispose { actor.stop() }
+        if (activity != null) Vm.keepAwake(activity)
+        onDispose {
+            actor.stop()
+            if (activity != null) Vm.allowSleep(activity)
+            if (Vm.state == VmState.RUNNING || Vm.state == VmState.BOOTING) {
+                Vm.shutdownContainer(ctx.applicationContext)
+            }
+        }
     }
 
     LaunchedEffect(Vm.state) {
