@@ -4,10 +4,18 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- 一枚极简的「容器」：竖长圆角屏，中间一道留白，右下一点朱砂 -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M54,26 C38,26 26,38 26,54 C26,68 36,80 50,82 L50,70 C43,68 38,62 38,54 C38,45 45,38 54,38 C63,38 70,45 70,54 C70,62 65,68 58,70 L58,82 C72,80 82,68 82,54 C82,38 70,26 54,26 Z" />
+        android:strokeColor="#F3EEDF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M40,28 L68,28 A10,10 0 0 1 78,38 L78,70 A10,10 0 0 1 68,80 L40,80 A10,10 0 0 1 30,70 L30,38 A10,10 0 0 1 40,28 Z" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M48,48 L64,54 L48,60 Z" />
+        android:strokeColor="#F3EEDF"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:pathData="M45,58 L63,58" />
+    <path
+        android:fillColor="#C2604F"
+        android:pathData="M54,44 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
 </vector>

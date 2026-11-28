@@ -26,7 +26,7 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
-enum class VmState { IDLE, EXTRACTING, BOOTING, RUNNING, FAILED }
+enum class VmState { IDLE, EXTRACTING, BOOTING, RUNNING, SUSPENDED, FAILED }
 
 object Vm {
     var state by mutableStateOf(VmState.IDLE)
@@ -36,6 +36,10 @@ object Vm {
     var error by mutableStateOf("")
         private set
     var surfaceSize by mutableStateOf(IntArray(2))
+        private set
+
+    /** 本次进程内是否已经成功开过一次机；决定新 Surface 是 init 还是 resetWindow。 */
+    var bootedOnce by mutableStateOf(false)
         private set
 
     private var surfaceRef: WeakReference<VmSurfaceView>? = null
@@ -122,6 +126,7 @@ object Vm {
             false
         }
         if (ok) {
+            bootedOnce = true
             state = VmState.RUNNING
             status = "容器运行中"
             error = ""
@@ -134,9 +139,20 @@ object Vm {
 
     fun markDetached() {
         if (state == VmState.RUNNING || state == VmState.BOOTING) {
-            state = VmState.IDLE
-            status = "容器已停止（离开页面会释放渲染窗口）"
+            state = if (bootedOnce) VmState.SUSPENDED else VmState.IDLE
+            status = if (bootedOnce) "容器在后台运行" else "容器未启动"
         }
+    }
+
+    /** 从后台接回画面：容器没死就只重新绑定窗口，不再 init 一次。 */
+    fun resume() {
+        state = if (bootedOnce && TwoyiStatusManager.getInstance().isStarted) {
+            VmState.RUNNING
+        } else {
+            VmState.IDLE
+        }
+        status = if (state == VmState.RUNNING) "容器运行中" else "容器未启动"
+        error = ""
     }
 
     fun reset() {
@@ -226,7 +242,9 @@ class VmSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Call
         wm.defaultDisplay.getRealMetrics(metrics)
         if (!initialized) {
             initialized = true
-            Vm.initRenderer(holder, context.applicationContext, metrics.xdpi, metrics.ydpi)
+            if (!Vm.bootedOnce || !TwoyiStatusManager.getInstance().isStarted) {
+                Vm.initRenderer(holder, context.applicationContext, metrics.xdpi, metrics.ydpi)
+            }
         }
         Vm.bind(this)
         Vm.onSurfaceReady(width, height)
@@ -239,6 +257,11 @@ class VmSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Call
         }
         Vm.bind(this)
         Vm.onSurfaceReady(width, height)
+        if (Vm.bootedOnce && TwoyiStatusManager.getInstance().isStarted &&
+            Vm.state != VmState.RUNNING && Vm.state != VmState.BOOTING
+        ) {
+            Vm.resume()
+        }
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -249,7 +272,6 @@ class VmSurfaceView(context: Context) : SurfaceView(context), SurfaceHolder.Call
         initialized = false
         Vm.unbind(this)
         Vm.markDetached()
-        Vm.shutdownContainer(context.applicationContext)
     }
 }
 

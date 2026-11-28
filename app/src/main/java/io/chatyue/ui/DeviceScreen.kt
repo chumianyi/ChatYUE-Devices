@@ -114,9 +114,6 @@ fun DeviceScreen(
         onDispose {
             actor.stop()
             if (activity != null) Vm.allowSleep(activity)
-            if (Vm.state == VmState.RUNNING || Vm.state == VmState.BOOTING) {
-                Vm.shutdownContainer(ctx.applicationContext)
-            }
         }
     }
 
@@ -165,6 +162,7 @@ fun DeviceScreen(
                 VmState.EXTRACTING -> "正在准备系统镜像"
                 VmState.BOOTING -> "容器启动中"
                 VmState.RUNNING -> "容器运行中 · 本机"
+                VmState.SUSPENDED -> "容器在后台 · 画面已脱离"
                 VmState.FAILED -> "启动失败"
             },
             onMenu = onMenu,
@@ -213,6 +211,7 @@ fun DeviceScreen(
                     romSize = remember(Vm.state) { folderSize(RomManager.getRootfsDir(ctx)) }
                 )
                 VmState.EXTRACTING -> BootingStage(status = Vm.status)
+                VmState.SUSPENDED -> SuspendedStage(onResume = { Vm.resume() })
                 VmState.BOOTING, VmState.RUNNING -> {
                     val phoneModifier = Modifier
                         .fillMaxHeight(0.97f)
@@ -264,13 +263,17 @@ fun DeviceScreen(
             if (Vm.state != VmState.RUNNING) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "启动容器后才能让智能体接管。镜像只解压到本机应用目录。",
+                        if (Vm.state == VmState.SUSPENDED)
+                            "容器还在后台跑，接回画面才能让智能体继续操作。"
+                        else "启动容器后才能让智能体接管。镜像只解压到本机应用目录。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
-                    if (Vm.state == VmState.IDLE || Vm.state == VmState.FAILED) {
-                        YueTextButton("启动") { boot() }
+                    when (Vm.state) {
+                        VmState.IDLE, VmState.FAILED -> YueTextButton("启动") { boot() }
+                        VmState.SUSPENDED -> YueTextButton("接回画面") { Vm.resume() }
+                        else -> Unit
                     }
                 }
                 return@Column
@@ -502,6 +505,36 @@ private fun IdleStage(
                     modifier = Modifier.heightIn(max = 120.dp).padding(top = 6.dp)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun SuspendedStage(onResume: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(
+            Icons.Filled.Smartphone,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.55f),
+            modifier = Modifier.size(30.dp)
+        )
+        Spacer(Modifier.height(12.dp))
+        Text("容器在后台运行", style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.85f))
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "离开设备页时释放了渲染窗口，进程还在。接回画面不会重新开机。",
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.5f),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        Spacer(Modifier.height(18.dp))
+        Row(
+            Modifier.clip(RoundedCornerShape(50))
+                .background(Color.White)
+                .clickable(onClick = onResume)
+                .padding(horizontal = 22.dp, vertical = 10.dp)
+        ) {
+            Text("接回画面", style = MaterialTheme.typography.labelLarge, color = Color(0xFF10201E))
         }
     }
 }

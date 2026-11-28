@@ -188,6 +188,7 @@ fun SettingsScreen(
                     VmState.EXTRACTING -> "解压中"
                     VmState.BOOTING -> "启动中"
                     VmState.RUNNING -> "运行中"
+                    VmState.SUSPENDED -> "后台运行"
                     VmState.FAILED -> "启动失败"
                 })
                 Spacer(Modifier.height(8.dp))
@@ -199,7 +200,7 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(10.dp))
-                YueTextButton("清理已解压镜像", enabled = Vm.state != VmState.RUNNING && !clearing) {
+                YueTextButton("清理已解压镜像", enabled = Vm.state != VmState.RUNNING && Vm.state != VmState.SUSPENDED && !clearing) {
                     confirmClear = true
                 }
             }
