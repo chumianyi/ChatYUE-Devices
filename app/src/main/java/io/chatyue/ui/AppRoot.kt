@@ -125,6 +125,7 @@ private fun AppShell(
 
     LaunchedEffect(Unit) {
         AgentRepo.seedAvatars(ctx)
+        sessionTick++
         if (Store.cookie(ctx) != null) {
             AgentRepo.refreshCloud(ctx)
             sessionTick++
