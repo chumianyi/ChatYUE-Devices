@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
@@ -69,6 +70,8 @@ fun SettingsScreen(
     var romSize by remember { mutableLongStateOf(0L) }
     var refreshing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var showLicense by remember { mutableStateOf(false) }
+    var licenseText by remember { mutableStateOf("") }
 
     LaunchedEffect(sessionTick, clearing) {
         romSize = withContext(Dispatchers.IO) { folderSize(RomManager.getRootfsDir(ctx)) }
@@ -180,7 +183,7 @@ fun SettingsScreen(
             Spacer(Modifier.height(20.dp))
             SectionLabel("本机容器")
             YueCard(padding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
-                InfoRow("引擎", "两仪 0.5.4")
+                InfoRow("引擎", "虚拟化 0.5.4（twoyi）")
                 InfoRow("架构", "arm64-v8a")
                 InfoRow("镜像占用", if (romSize > 0) "${romSize / 1024 / 1024} MB" else "尚未解压")
                 InfoRow("状态", when (Vm.state) {
@@ -195,7 +198,7 @@ fun SettingsScreen(
                 DividerLine()
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "镜像来自两仪官方 ROM，解压在应用私有目录；屏幕帧只在本机与视觉模型之间传递，不落服务端。",
+                    "镜像来自 twoyi 官方 ROM，解压在应用私有目录；屏幕帧只在本机与视觉模型之间传递，不落服务端。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -217,6 +220,25 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(Modifier.height(14.dp))
+                DividerLine()
+                Spacer(Modifier.height(12.dp))
+                Text("开源致谢", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "本机虚拟化容器基于 twoyi（作者 weishu）构建，启动初始化页面与引擎桥接沿用其设计。\n" +
+                        "twoyi 以 MPL-2.0 协议开源，本产品保留其版权声明与协议全文，并遵循同一协议。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                YueTextButton("查看 MPL-2.0 协议全文") {
+                    if (licenseText.isEmpty()) {
+                        licenseText = ctx.assets.open("license/MPL-2.0.txt")
+                            .bufferedReader().use { it.readText() }
+                    }
+                    showLicense = true
+                }
             }
             Spacer(Modifier.height(26.dp))
             Text(
@@ -227,6 +249,21 @@ fun SettingsScreen(
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         }
+    }
+
+    if (showLicense) {
+        AlertDialog(
+            onDismissRequest = { showLicense = false },
+            title = { Text("Mozilla Public License 2.0") },
+            text = {
+                Text(
+                    licenseText,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())
+                )
+            },
+            confirmButton = { TextButton(onClick = { showLicense = false }) { Text("关闭") } }
+        )
     }
 
     if (confirmClear) {

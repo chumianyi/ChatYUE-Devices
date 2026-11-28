@@ -144,7 +144,7 @@ private fun WelcomePage(onNext: () -> Unit) {
         )
         Spacer(Modifier.height(16.dp))
         Text(
-            "两仪容器在本机开机，智能体看着屏幕、点击、滑动，\n把一个真实的应用流程走完。",
+            "虚拟化容器在本机开机，智能体看着屏幕、点击、滑动，\n把一个真实的应用流程走完。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center

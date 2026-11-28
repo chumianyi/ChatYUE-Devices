@@ -14,10 +14,20 @@ Android 客户端：Kotlin + Jetpack Compose + Miuix。内置两仪（twoyi）�
 - **本机对话**：自建智能体通过 `local.chat` 通道调用模型，服务端不落库、不建会话；云端智能体会话按账号同步。
 - **设备页**：两仪容器本机启动，SurfaceView 承载渲染；`PixelCopy` 取帧 → 本机 ML Kit 文字识别出可点元素清单 → 视觉模型挑元素编号 → `Renderer.handleTouch/sendKeycode` 注入。点击、长按、滑动、返回 / 主屏 / 多任务都是真实触摸事件。
   坐标不靠模型估：模型只说点「哪个元素」，落点由本机用文字框中心算出来，误差小于一个字高。
+- **虚拟化引擎**：本机容器基于 twoyi 0.5.4 构建；启动页复刻 twoyi 原版的初始化界面（四色加载环、分阶段提示、真实内核启动日志滚动），品牌文案在本产品中显示为「虚拟化」。
 - **两套主题**：Material 3（纸感 + 衬线标题）与 Miuix（大圆角、澎湃蓝）运行时切换，明暗跟随系统或手动。
 - **侧边栏**：手机为抽屉，宽度 ≥840dp 自动切成常驻侧栏；页面状态不丢失。
 - **新手引导**：三页，登录可跳过；未登录时云端对话会引导登录。
 - **本机优先**：对话、智能体、头像存应用私有目录；不展示任何服务端地址。
+
+## 开源致谢与协议
+
+本机虚拟化容器基于 **twoyi**（作者 weishu，<https://github.com/twoyi/twoyi>）构建，
+引擎桥接、启动初始化页面沿用其设计。twoyi 采用 **MPL-2.0**，
+本项目保留其源文件版权头，协议全文随包附带于 `assets/license/MPL-2.0.txt`，
+应用内「设置 → 关于 → 查看 MPL-2.0 协议全文」可直接阅读。
+
+产品界面将「两仪」品牌文案展示为「虚拟化」，代码来源与协议声明不变。
 
 ## 目录
 
@@ -29,6 +39,7 @@ app/src/main/java/io/chatyue/
   vm/Vm.kt               容器状态机、Surface 渲染、PixelCopy 取帧、输入注入
   vm/PhoneActor.kt       取帧 → 读屏 → 决策 → 执行 的操作循环
   vm/ScreenText.kt       ML Kit 中文文字识别，产出带坐标的元素清单
+  ui/BootScreen.kt       twoyi 原版初始化页的 Compose 复刻（MPL-2.0）
   ui/                    对话 / 智能体 / 编辑 / 设备 / 设置 / 引导 / 组件
   theme/                 Material 3 + Miuix 双主题
 app/src/main/java/io/twoyi/

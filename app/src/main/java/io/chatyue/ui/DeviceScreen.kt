@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Square
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -158,7 +157,7 @@ fun DeviceScreen(
         PageHeader(
             title = "设备",
             subtitle = when (Vm.state) {
-                VmState.IDLE -> "两仪容器 · 未启动"
+                VmState.IDLE -> "虚拟化容器 · 未启动"
                 VmState.EXTRACTING -> "正在准备系统镜像"
                 VmState.BOOTING -> "容器启动中"
                 VmState.RUNNING -> "容器运行中 · 本机"
@@ -210,7 +209,7 @@ fun DeviceScreen(
                     },
                     romSize = remember(Vm.state) { folderSize(RomManager.getRootfsDir(ctx)) }
                 )
-                VmState.EXTRACTING -> BootingStage(status = Vm.status)
+                VmState.EXTRACTING -> BootScreen(status = Vm.status)
                 VmState.SUSPENDED -> SuspendedStage(onResume = { Vm.resume() })
                 VmState.BOOTING, VmState.RUNNING -> {
                     val phoneModifier = Modifier
@@ -235,7 +234,7 @@ fun DeviceScreen(
                                 .background(Color.Black.copy(alpha = 0.35f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            BootingStage(status = Vm.status)
+                            BootScreen(status = Vm.status)
                         }
                     } else {
                         Box(
@@ -447,7 +446,7 @@ private fun IdleStage(
         Spacer(Modifier.height(8.dp))
         Text(
             error.ifEmpty {
-                "两仪引擎 + 官方系统镜像，开机后这块屏幕就是一个完整 Android。\n智能体可以看见画面、点击和滑动。"
+                "虚拟化引擎 + 官方系统镜像，开机后这块屏幕就是一个完整 Android。\n智能体可以看见画面、点击和滑动。"
             },
             style = MaterialTheme.typography.bodySmall,
             color = Color.White.copy(alpha = 0.62f),
@@ -536,18 +535,5 @@ private fun SuspendedStage(onResume: () -> Unit) {
         ) {
             Text("接回画面", style = MaterialTheme.typography.labelLarge, color = Color(0xFF10201E))
         }
-    }
-}
-
-@Composable
-private fun BootingStage(status: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        CircularProgressIndicator(
-            Modifier.size(28.dp),
-            strokeWidth = 2.dp,
-            color = Color.White.copy(alpha = 0.8f)
-        )
-        Spacer(Modifier.height(14.dp))
-        Text(status, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
     }
 }
