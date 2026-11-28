@@ -21,6 +21,11 @@ from db import DB
 from llm import LLMError, generate_image, stream_glm, vision_json
 from search import bing_search, build_search_block
 
+try:
+    from PIL import Image, ImageDraw, ImageFont
+except Exception:  # 图片预处理是增强项，缺失时退化为原图
+    Image = None
+
 SYSTEM_PROMPT = (
     "你是 ChatYUE 的 AI 助手。默认使用简体中文回答；用户使用其他语言时跟随用户语言。"
     "回答要准确、简洁，必要时使用 Markdown。不要编造事实。"
@@ -119,34 +124,121 @@ PHONE_SYSTEM = (
     "你是一台安卓手机的操控代理。你会看到当前屏幕截图，需要决定下一步唯一动作。"
     "只能输出一个 JSON 对象，不要输出 Markdown、不要解释。"
     "不能直接输入文字：需要输入时，请点击屏幕键盘上的按键。"
-    "坐标为截图像素坐标，原点在左上角。"
+    "坐标一律使用 0-1000 的归一化刻度：左上角 (0,0)，右下角 (1000,1000)，与截图分辨率无关。"
+    "截图上叠加了 10x10 的辅助网格，相邻线间隔 100 刻度，边缘标有刻度值，请借助网格读数。"
+    "客户端会用本机文字识别给出「可点元素清单」，清单比估算坐标可靠：能对上号的元素一律用 tap_element 按编号点，"
+    "不要自己估坐标。只有清单里找不到目标时才用坐标。"
 )
 
 PHONE_TASK = (
     "任务：{task}\n"
-    "截图尺寸：{width}x{height}；当前是第 {step} 步；已执行动作：{history}\n"
-    "可选动作（严格按此结构）：\n"
-    '{{"thought":"一句中文判断","action":{{"type":"tap","x":0,"y":0}}}}\n'
-    '{{"thought":"...","action":{{"type":"swipe","x1":0,"y1":0,"x2":0,"y2":0}}}}\n'
-    '{{"thought":"...","action":{{"type":"long_press","x":0,"y":0}}}}\n'
+    "截图分辨率：{width}x{height}（坐标仍按 0-1000 刻度给出）；第 {step} 步；已执行：{history}\n"
+    "可点元素清单（编号:文字 中心坐标，坐标系 0-1000）：\n{elements}\n"
+    "thought 不超过 30 字，只写判断，不要复述题目、不要自我更正、不要输出第二个 JSON。\n"
+    "可选动作（严格按此结构，坐标为 0-1000 整数）：\n"
+    '{{"thought":"点设置","action":{{"type":"tap_element","id":3}}}}\n'
+    '{{"thought":"一句中文判断","action":{{"type":"tap","x":500,"y":500}}}}\n'
+    '{{"thought":"...","action":{{"type":"swipe","x1":800,"y1":500,"x2":200,"y2":500}}}}\n'
+    '{{"thought":"...","action":{{"type":"long_press","x":500,"y":500}}}}\n'
     '{{"thought":"...","action":{{"type":"key","name":"home|back|recents|enter"}}}}\n'
     '{{"thought":"...","action":{{"type":"wait","ms":800}}}}\n'
     '{{"thought":"...","action":{{"type":"done","summary":"任务完成情况"}}}}\n'
-    "如果屏幕上还没有需要操作的内容，用 wait；任务已经完成或无法继续，用 done 并在 summary 说明。"
+    "屏幕上还没有需要操作的内容时用 wait；任务完成或无法继续时用 done，并在 summary 说明。"
 )
 
 
-def parse_action(raw, width, height):
+PHONE_LONG_SIDE = 1008
+
+
+def _phone_image(image_b64):
+    """把截图缩放并叠加 0-1000 刻度网格，便于视觉模型读准坐标。"""
+    if Image is None:
+        return image_b64
+    try:
+        im = Image.open(io.BytesIO(base64.b64decode(image_b64))).convert("RGB")
+    except Exception:
+        return image_b64
+    w, h = im.size
+    scale = float(PHONE_LONG_SIDE) / float(max(w, h))
+    if scale < 1.0:
+        im = im.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.LANCZOS)
+    W, H = im.size
+    draw = ImageDraw.Draw(im, "RGBA")
+    line_w = max(1, min(W, H) // 420)
+    for i in range(1, 10):
+        gx = W * i / 10.0
+        gy = H * i / 10.0
+        draw.line([(gx, 0), (gx, H)], fill=(0, 255, 190, 70), width=line_w)
+        draw.line([(0, gy), (W, gy)], fill=(0, 255, 190, 70), width=line_w)
+    try:
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", max(11, min(W, H) // 34))
+    except Exception:
+        font = ImageFont.load_default()
+    for i in range(0, 11, 2):
+        label = str(i * 100)
+        tx = min(max(2, W * i / 10.0 + 4), W - 30)
+        draw.text((tx, 3), label, fill=(255, 235, 60, 255), font=font)
+        ty = min(max(2, H * i / 10.0 + 2), H - 14)
+        draw.text((3, ty), label, fill=(255, 235, 60, 255), font=font)
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=87)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def _json_objects(text):
+    """按括号配对切出所有 JSON 对象，模型偶尔会吐多段带自我更正的内容。"""
+    out = []
+    depth = 0
+    begin = -1
+    in_str = False
+    esc = False
+    for i, ch in enumerate(text):
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch == "{":
+            if depth == 0:
+                begin = i
+            depth += 1
+        elif ch == "}" and depth > 0:
+            depth -= 1
+            if depth == 0 and begin >= 0:
+                out.append(text[begin:i + 1])
+                begin = -1
+    return out
+
+
+def parse_action(raw, width, height, elements=None):
     text = raw.strip()
     if "```" in text:
         text = re.sub(r"```[a-zA-Z]*", "", text).replace("```", "")
-    start = text.find("{")
-    end = text.rfind("}")
-    if start < 0 or end <= start:
-        return None, ""
-    try:
-        obj = json.loads(text[start:end + 1])
-    except Exception:
+    candidates = _json_objects(text)
+    obj = None
+    for piece in reversed(candidates):
+        try:
+            cand = json.loads(piece)
+        except Exception:
+            continue
+        if isinstance(cand, dict) and isinstance(cand.get("action"), dict):
+            obj = cand
+            break
+    if obj is None:
+        for piece in candidates:
+            try:
+                cand = json.loads(piece)
+            except Exception:
+                continue
+            if isinstance(cand, dict) and isinstance(cand.get("action"), dict):
+                obj = cand
+                break
+    if obj is None:
         return None, ""
     thought = str(obj.get("thought") or "")[:200]
     action = obj.get("action") or {}
@@ -160,17 +252,45 @@ def parse_action(raw, width, height):
         except (TypeError, ValueError):
             return float(default)
 
+    # 按编号点元素：坐标由本机识别出的文字框算出，不经过模型估算
+    if kind in ("tap_element", "element", "tap_id"):
+        eid = None
+        for key in ("id", "element", "index"):
+            try:
+                eid = int(action.get(key))
+                break
+            except (TypeError, ValueError):
+                continue
+        item = (elements or {}).get(eid) if eid is not None else None
+        if not item:
+            return None, thought
+        label, x1, y1, x2, y2 = item
+        return {"type": "tap",
+                "x": round(min(width - 1.0, (x1 + x2) / 2.0), 1),
+                "y": round(min(height - 1.0, (y1 + y2) / 2.0), 1),
+                "target": label}, thought
+
+    # 模型按 0-1000 归一化刻度给点；明显超出刻度时按像素处理
     if kind in ("tap", "long_press"):
-        x = max(0, min(width - 1, num("x")))
-        y = max(0, min(height - 1, num("y")))
-        return {"type": kind, "x": round(x, 1), "y": round(y, 1)}, thought
+        keys = ("x", "y")
+    elif kind == "swipe":
+        keys = ("x1", "y1", "x2", "y2")
+    else:
+        keys = ()
+    coords = [num(k) for k in keys]
+    normalized = bool(coords) and max(coords) <= 1005.0
+    sx = (width / 1000.0) if normalized else 1.0
+    sy = (height / 1000.0) if normalized else 1.0
+
+    def px(value, total, scale):
+        return round(max(0.0, min(total - 1.0, value * scale)), 1)
+
+    if kind in ("tap", "long_press"):
+        return {"type": kind, "x": px(num("x"), width, sx), "y": px(num("y"), height, sy)}, thought
     if kind == "swipe":
-        x1 = max(0, min(width - 1, num("x1")))
-        y1 = max(0, min(height - 1, num("y1")))
-        x2 = max(0, min(width - 1, num("x2")))
-        y2 = max(0, min(height - 1, num("y2")))
-        return {"type": "swipe", "x1": round(x1, 1), "y1": round(y1, 1),
-                "x2": round(x2, 1), "y2": round(y2, 1)}, thought
+        return {"type": "swipe",
+                "x1": px(num("x1"), width, sx), "y1": px(num("y1"), height, sy),
+                "x2": px(num("x2"), width, sx), "y2": px(num("y2"), height, sy)}, thought
     if kind == "key":
         name = str(action.get("name") or "").lower()
         if name not in ("home", "back", "recents", "enter"):
@@ -695,18 +815,50 @@ class ChatServer(object):
             width, height = 720, 1280
         step = int(data.get("step") or 0)
         history = [str(h)[:80] for h in (data.get("history") or [])[-8:]]
+        elements = {}
+        for item in (data.get("elements") or [])[:48]:
+            if not isinstance(item, dict):
+                continue
+            label = str(item.get("text") or "").strip()[:40]
+            if not label:
+                continue
+            try:
+                eid = int(item.get("id"))
+                box = item.get("box") or []
+                x1, y1, x2, y2 = [float(v) for v in box[:4]]
+            except (TypeError, ValueError):
+                continue
+            x1 = max(0.0, min(width - 1.0, x1))
+            x2 = max(0.0, min(width - 1.0, x2))
+            y1 = max(0.0, min(height - 1.0, y1))
+            y2 = max(0.0, min(height - 1.0, y2))
+            if x2 <= x1 or y2 <= y1:
+                continue
+            elements[eid] = (label, x1, y1, x2, y2)
+        if elements:
+            rows = []
+            for eid in sorted(elements):
+                label, x1, y1, x2, y2 = elements[eid]
+                rows.append("#%d %s 中心(%d,%d)" % (
+                    eid, label, round((x1 + x2) / 2.0 / width * 1000),
+                    round((y1 + y2) / 2.0 / height * 1000)))
+            elements_text = "\n".join(rows)
+        else:
+            elements_text = "（本机没有识别到文字，只能按坐标操作）"
         prompt = PHONE_TASK.format(
             task=task, width=width, height=height, step=step,
             history=("；".join(history) if history else "（无）"),
+            elements=elements_text,
         )
         model = self.llm_cfg["models"].get("vision") or "GLM-4.1V-Thinking-Flash"
         req_id = req.get("id")
+        image_b64 = _phone_image(image_b64)
         try:
             raw = await vision_json(self.http, self.llm_cfg, model, PHONE_SYSTEM, prompt, image_b64)
         except LLMError as exc:
             await conn.send(req_id, "phone.error", {"code": "vision_error", "message": str(exc)})
             return
-        action, thought = parse_action(raw, width, height)
+        action, thought = parse_action(raw, width, height, elements)
         if action is None:
             await conn.send(req_id, "phone.error",
                             {"code": "bad_action", "message": "模型未给出可执行动作", "raw": raw[:400]})

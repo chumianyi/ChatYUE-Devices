@@ -364,6 +364,234 @@ v3 只新增两个请求类型与两个事件，v1/v2 全部语义不变。
 
 客户端把容器截图与任务发上来，服务端调用视觉模型，只回一个可执行动作。
 
+客户端会用本机文字识别（ML Kit）把屏幕上的文字块连同像素框一起报上来，
+服务端把清单编号化后交给模型，模型优先按编号点击，坐标由客户端用文字框中心精确算出，
+不依赖模型估算像素位置——这是让点击真的落在目标上的关键。
+
+```json
+{"v":3,"id":"22","type":"phone.act","data":{
+  "cookie":"...",
+  "task":"打开设置并把亮度调到最高",
+  "image":"<JPEG base64>",
+  "width":720,"height":1560,
+  "step":3,
+  "history":["点击「设置」","滑动 (540, 900) → (540, 200)"],
+  "elements":[
+    {"id":1,"text":"设置","box":[196,246,296,306]},
+    {"id":2,"text":"WLAN","box":[60,420,180,468]}
+  ]
+}}
+```
+
+`elements` 可省略；省略时服务端退化为纯视觉估坐标。
+
+成功 `phone.action`：
+
+```json
+{"v":3,"id":"22","type":"phone.action","data":{
+  "thought":"点设置",
+  "action":{"type":"tap","x":246,"y":276,"target":"设置"},
+  "step":3
+}}
+```
+
+模型可以回 `{"type":"tap_element","id":1}`，服务端换算成该元素框中心后以 `tap` 下发，
+并带上 `target` 便于界面显示「点击「设置」」。
+
+动作类型：`tap{x,y}`、`long_press{x,y}`、`swipe{x1,y1,x2,y2}`、`key{name: home|back|recents|enter}`、`wait{ms}`、`done{summary}`。
+坐标以截图左上角为原点，服务端已按 `width/height` 截断；模型给出的是 0-1000 归一化刻度，服务端负责换算。
+
+失败：`phone.error`，`code` 为 `vision_error` 或 `bad_action`。
+
+## 头像：`avatar.get`
+
+请求：
+
+```json
+{"v":2,"id":"11","type":"avatar.get","data":{"cookie":"...","id":"mozhou"}}
+```
+
+成功响应 `avatar.ok`：`b64` 为标准 base64（不带 `data:image` 前缀），JPEG 图片，单帧 ≤6 MB：
+
+```json
+{"v":2,"id":"11","type":"avatar.ok","data":{"id":"mozhou","b64":"/9j/4AA..."}}
+```
+
+失败响应 `avatar.error`：
+
+```json
+{"v":2,"id":"11","type":"avatar.error","data":{"code":"avatar_not_found","message":"智能体不存在"}}
+```
+
+| code | 含义 |
+|---|---|
+| `avatar_not_found` | `id` 不在 4 个云端智能体内 |
+| `image_error` | 头像生成或读取失败 |
+
+头像由图片模型生成后落盘到服务端 `/opt/chatyue-tcp/avatars/<id>.jpg`，之后只读缓存；服务重启不重新生成。图片缩到 ≤512×512、JPEG 质量 82 后落盘。
+
+## 文生图：`image.generate`
+
+请求：
+
+```json
+{"v":2,"id":"12","type":"image.generate","data":{
+  "cookie":"...",
+  "prompt":"雨后青石板巷，水墨写意风格",
+  "size":"可选，默认 1024x1024"
+}}
+```
+
+成功响应 `image.ok`：只回 base64 与 MIME，不回任何上游地址：
+
+```json
+{"v":2,"id":"12","type":"image.ok","data":{"b64":"/9j/4AA...","mime":"image/jpeg"}}
+```
+
+失败响应 `image.error`：
+
+```json
+{"v":2,"id":"12","type":"image.error","data":{"code":"image_error","message":"图片生成失败"}}
+```
+
+`prompt` 非空，最长 1000 字。`mime` 为上游返回的 Content-Type，缺省 `image/jpeg`。
+
+## 云端智能体对话：`agent.chat`
+
+与 v1 `chat` 同构，多一个必填 `agent_id`；其余字段（`cookie`、`content`、`conversation_id`、`mode`、`search`、`search_query`、`attachments`、`regen`）语义不变。
+
+请求：
+
+```json
+{"v":2,"id":"13","type":"agent.chat","data":{
+  "cookie":"...",
+  "agent_id":"mozhou",
+  "conversation_id":"可空，空则自动新建",
+  "content":"把这段文字改写成一篇八百字的随笔",
+  "mode":"可选，缺省用智能体默认 model",
+  "search":false
+}}
+```
+
+- 服务端用该智能体的 `system_prompt` 组上下文，忽略客户端传入的 `system`。
+- `mode` 缺省时取智能体目录里的 `model`。
+- 会话与消息照常落库，`history` 可拉回；assistant 消息 `meta` 内记录 `agent_id` 与检索结果。
+
+事件序列与 v1 `chat` 完全一致：`chat.search` → `chat.start` → `chat.reasoning` → `chat.delta` → `chat.done`（或 `chat.error`）。`chat.start` 与 `chat.done` 额外带 `agent_id`：
+
+```json
+{"type":"chat.start","data":{"conversation_id":"...","user_message_id":"...",
+  "model":"GLM-4.1V-Thinking-Flash","mode":"thinking","search":false,
+  "attachments":0,"agent_id":"mozhou"}}
+```
+
+```json
+{"type":"chat.done","data":{"conversation_id":"...","message_id":"...",
+  "content":"...","reasoning":"...","search":[],"title":"...","agent_id":"mozhou"}}
+```
+
+失败与 v1 相同：
+
+```json
+{"v":2,"id":"13","type":"chat.error","data":{"code":"llm_error","message":"模型调用失败"}}
+```
+
+## v2 错误码补充
+
+| code | 含义 |
+|---|---|
+| `avatar_not_found` | 头像请求的智能体不存在 |
+| `image_error` | 图片或头像生成失败 |
+
+## Python 客户端片段
+
+```python
+import aiohttp, asyncio, json, uuid, base64
+
+URL = "ws://YOUR_HOST:24512/chatyue"
+
+async def main():
+    async with aiohttp.ClientSession() as s:
+        async with s.ws_connect(URL, heartbeat=30, max_msg_size=8 * 1024 * 1024) as ws:
+            async def call(req_type, data, terminals):
+                req_id = uuid.uuid4().hex[:8]
+                await ws.send_str(json.dumps(
+                    {"v": 2, "id": req_id, "type": req_type, "data": data},
+                    ensure_ascii=False))
+                while True:
+                    msg = await ws.receive(timeout=600)
+                    if msg.type != aiohttp.WSMsgType.TEXT:
+                        raise ConnectionError("连接已关闭")
+                    obj = json.loads(msg.data)
+                    if obj.get("id") != req_id:
+                        continue
+                    if obj.get("type") in terminals:
+                        return obj
+
+            reg = await call("register",
+                             {"username": "demo_%d" % uuid.uuid4().hex[:6],
+                              "password": "test123456"},
+                             ("auth.ok", "error"))
+            cookie = reg["data"]["cookie"]
+
+            agents = await call("agents.list", {"cookie": cookie}, ("agents.ok", "error"))
+            for agent in agents["data"]["agents"]:
+                avatar = await call("avatar.get",
+                                    {"cookie": cookie, "id": agent["id"]},
+                                    ("avatar.ok", "avatar.error"))
+                if avatar["type"] == "avatar.ok":
+                    raw = base64.b64decode(avatar["data"]["b64"])
+
+            async def chat_agent(agent_id, content):
+                await ws.send_str(json.dumps(
+                    {"v": 2, "id": uuid.uuid4().hex[:8], "type": "agent.chat",
+                     "data": {"cookie": cookie, "agent_id": agent_id, "content": content}},
+                    ensure_ascii=False))
+                full = []
+                while True:
+                    msg = await ws.receive(timeout=600)
+                    obj = json.loads(msg.data)
+                    t = obj["type"]
+                    if t == "chat.delta":
+                        full.append(obj["data"].get("content") or "")
+                    elif t == "chat.done":
+                        return obj["data"], "".join(full)
+                    elif t == "chat.error":
+                        raise RuntimeError(obj["data"]["message"])
+
+            done, answer = await chat_agent("mozhou", "用三句话介绍墨舟这个角色")
+
+asyncio.get_event_loop().run_until_complete(main())
+
+
+---
+
+# v3 增量
+
+v3 只新增两个请求类型与两个事件，v1/v2 全部语义不变。
+
+## 本机智能体对话：`local.chat`
+
+自建智能体在手机本地创建，服务端只做模型转发，不写会话、不写消息、不建智能体记录。
+
+```json
+{"v":3,"id":"21","type":"local.chat","data":{
+  "cookie":"...",
+  "system":"你是……",
+  "messages":[{"role":"user","content":"上一句"},{"role":"assistant","content":"上一答"}],
+  "content":"这一句",
+  "mode":"thinking"
+}}
+```
+
+- `system` 最长 4000 字；`messages` 最多取最近 20 条；`content` 非空。
+- 事件与 `agent.chat` 同构：`chat.start` → `chat.reasoning` → `chat.delta` → `chat.done`，`conversation_id` 固定为 `"local"`，`done` 内 `local=true`。
+- 失败：`chat.error`。
+
+## 手机操控：`phone.act`
+
+客户端把容器截图与任务发上来，服务端调用视觉模型，只回一个可执行动作。
+
 ```json
 {"v":3,"id":"22","type":"phone.act","data":{
   "cookie":"...",

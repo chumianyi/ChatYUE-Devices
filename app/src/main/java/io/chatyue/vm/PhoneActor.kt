@@ -58,7 +58,7 @@ class PhoneActor(
             var finished = false
             for (i in 0 until maxSteps) {
                 if (!isActive) return@launch
-                onBusy(if (i == 0) "正在看屏幕…" else "正在判断下一步…")
+                onBusy("正在读屏幕…")
                 val shot = Vm.capture()
                 if (shot == null) {
                     onStep(PhoneStep(i, "读取画面失败", "无法从容器取帧", null, "PixelCopy 返回空"))
@@ -67,8 +67,17 @@ class PhoneActor(
                 }
                 val scaled = scaleToWidth(shot, 720)
                 val b64 = jpegBase64(scaled)
+                onBusy(if (i == 0) "正在读屏幕…" else "正在识别元素…")
+                val elems = ScreenText.read(scaled)
+                val payload = elems.map { e ->
+                    Cloud.Element(
+                        e.id, e.text,
+                        intArrayOf(e.box.left, e.box.top, e.box.right, e.box.bottom)
+                    )
+                }
+                onBusy(if (i == 0) "正在看屏幕…" else "正在判断下一步…")
                 val decision = try {
-                    Cloud.phoneAct(cookie, task, b64, scaled.width, scaled.height, i, history)
+                    Cloud.phoneAct(cookie, task, b64, scaled.width, scaled.height, i, history, payload)
                 } catch (t: Throwable) {
                     onStep(PhoneStep(i, "调用视觉模型失败", "—", thumb(shot), t.message ?: "请求失败"))
                     onDone("视觉模型没有返回结果：" + (t.message ?: "未知错误"), false)
@@ -135,19 +144,22 @@ class PhoneActor(
         }
     }
 
-    private fun describe(action: JSONObject): String = when (action.optString("type")) {
-        "tap" -> "点击 (${action.optInt("x")}, ${action.optInt("y")})"
-        "long_press" -> "长按 (${action.optInt("x")}, ${action.optInt("y")})"
-        "swipe" -> "滑动 (${action.optInt("x1")}, ${action.optInt("y1")}) → (${action.optInt("x2")}, ${action.optInt("y2")})"
-        "key" -> when (action.optString("name")) {
-            "home" -> "回到主屏"
-            "back" -> "返回"
-            "recents" -> "多任务"
-            else -> "确认键"
+    private fun describe(action: JSONObject): String {
+        val target = action.optString("target").takeIf { it.isNotBlank() }
+        return when (action.optString("type")) {
+            "tap" -> if (target != null) "点击「$target」" else "点击 (${action.optInt("x")}, ${action.optInt("y")})"
+            "long_press" -> if (target != null) "长按「$target」" else "长按 (${action.optInt("x")}, ${action.optInt("y")})"
+            "swipe" -> "滑动 (${action.optInt("x1")}, ${action.optInt("y1")}) → (${action.optInt("x2")}, ${action.optInt("y2")})"
+            "key" -> when (action.optString("name")) {
+                "home" -> "回到主屏"
+                "back" -> "返回"
+                "recents" -> "多任务"
+                else -> "确认键"
+            }
+            "wait" -> "等待 ${action.optLong("ms", 800)} 毫秒"
+            "done" -> "结束：" + action.optString("summary")
+            else -> "未知动作"
         }
-        "wait" -> "等待 ${action.optLong("ms", 800)} 毫秒"
-        "done" -> "结束：" + action.optString("summary")
-        else -> "未知动作"
     }
 
     private fun scaleToWidth(src: Bitmap, width: Int): Bitmap {

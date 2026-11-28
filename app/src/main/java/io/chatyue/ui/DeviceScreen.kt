@@ -288,7 +288,7 @@ fun DeviceScreen(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    if (busyText.isNotEmpty()) busyText else "看着屏幕自己操作",
+                    if (busyText.isNotEmpty()) busyText else "读屏识元素，自己动手点",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

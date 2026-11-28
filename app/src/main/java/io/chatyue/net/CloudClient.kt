@@ -338,6 +338,9 @@ object Cloud {
 
     data class PhoneDecision(val action: JSONObject, val thought: String)
 
+    /** 本机识别出的可点元素，[box] 为 [x1,y1,x2,y2]（截图像素）。 */
+    data class Element(val id: Int, val text: String, val box: IntArray)
+
     suspend fun phoneAct(
         cookie: String,
         task: String,
@@ -345,10 +348,17 @@ object Cloud {
         width: Int,
         height: Int,
         step: Int,
-        history: List<String>
+        history: List<String>,
+        elements: List<Element> = emptyList()
     ): PhoneDecision {
         val arr = JSONArray()
         history.takeLast(8).forEach { arr.put(it) }
+        val els = JSONArray()
+        elements.take(48).forEach { e ->
+            val b = JSONArray()
+            e.box.forEach { b.put(it) }
+            els.put(JSONObject().put("id", e.id).put("text", e.text).put("box", b))
+        }
         val data = JSONObject()
             .put("cookie", cookie)
             .put("task", task)
@@ -357,6 +367,7 @@ object Cloud {
             .put("height", height)
             .put("step", step)
             .put("history", arr)
+            .put("elements", els)
         val obj = raw("phone.act", data, setOf("phone.action"), 120_000)
         val d = obj.optJSONObject("data") ?: JSONObject()
         val action = d.optJSONObject("action") ?: JSONObject().put("type", "wait").put("ms", 800)

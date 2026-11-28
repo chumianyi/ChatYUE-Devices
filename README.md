@@ -12,7 +12,8 @@ Android 客户端：Kotlin + Jetpack Compose + Miuix。内置两仪（twoyi）�
 - **云端智能体**：服务端目录 4 个（墨舟 / 青梧 / 白鹭 / 砚台），头像由 GLM 图片模型生成并缓存在本地；未登录时使用随包内置头像与服务端同款目录。
 - **自建智能体**：名称、定位、System 提示词、主题色、模型档位；头像必须由图片模型生成（客户端裁掉水印），数据只写本机文件，不进入云端目录。
 - **本机对话**：自建智能体通过 `local.chat` 通道调用模型，服务端不落库、不建会话；云端智能体会话按账号同步。
-- **设备页**：两仪容器本机启动，SurfaceView 承载渲染；`PixelCopy` 取帧 → 视觉模型给结构化动作 → `Renderer.handleTouch/sendKeycode` 注入。点击、长按、滑动、返回 / 主屏 / 多任务都是真实触摸事件。
+- **设备页**：两仪容器本机启动，SurfaceView 承载渲染；`PixelCopy` 取帧 → 本机 ML Kit 文字识别出可点元素清单 → 视觉模型挑元素编号 → `Renderer.handleTouch/sendKeycode` 注入。点击、长按、滑动、返回 / 主屏 / 多任务都是真实触摸事件。
+  坐标不靠模型估：模型只说点「哪个元素」，落点由本机用文字框中心算出来，误差小于一个字高。
 - **两套主题**：Material 3（纸感 + 衬线标题）与 Miuix（大圆角、澎湃蓝）运行时切换，明暗跟随系统或手动。
 - **侧边栏**：手机为抽屉，宽度 ≥840dp 自动切成常驻侧栏；页面状态不丢失。
 - **新手引导**：三页，登录可跳过；未登录时云端对话会引导登录。
@@ -26,7 +27,8 @@ app/src/main/java/io/chatyue/
   net/CloudClient.kt     WebSocket 信封、流式对话、头像、生图、手机动作
   data/Repo.kt           智能体仓库、聊天存档、头像缓存
   vm/Vm.kt               容器状态机、Surface 渲染、PixelCopy 取帧、输入注入
-  vm/PhoneActor.kt       取帧 → 决策 → 执行 的操作循环
+  vm/PhoneActor.kt       取帧 → 读屏 → 决策 → 执行 的操作循环
+  vm/ScreenText.kt       ML Kit 中文文字识别，产出带坐标的元素清单
   ui/                    对话 / 智能体 / 编辑 / 设备 / 设置 / 引导 / 组件
   theme/                 Material 3 + Miuix 双主题
 app/src/main/java/io/twoyi/

@@ -102,6 +102,9 @@ dependencies {
     // ---- 开源 Miuix（可切换主题）----
     implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.4")
 
+    // ---- 本机文字识别：给智能体一份可精确点击的元素清单 ----
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+
     // ---- twoyi 引擎必需的最小依赖 ----
     implementation("com.hzy:libp7zip:1.7.0")
     implementation("org.apache.commons:commons-compress:1.20")
