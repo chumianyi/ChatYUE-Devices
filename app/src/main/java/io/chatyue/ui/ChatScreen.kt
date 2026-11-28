@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -202,7 +203,7 @@ fun ChatScreen(
                                 modifier = Modifier.weight(1f, fill = false)
                             )
                             Icon(
-                                androidx.compose.material.icons.Icons.Filled.KeyboardArrowDown,
+                                Icons.Filled.KeyboardArrowDown,
                                 contentDescription = "切换智能体",
                                 tint = MaterialTheme.colorScheme.outline,
                                 modifier = Modifier.size(14.dp)
