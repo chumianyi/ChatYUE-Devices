@@ -213,7 +213,7 @@ fun SettingsScreen(
                 InfoRow("编译目标", "API 37 / arm64")
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "概念版 4.0。没有演示按钮，也没有占位页面：每个入口都接到真实实现。",
+                    "概念版 4.1。没有演示按钮，也没有占位页面：每个入口都接到真实实现。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
