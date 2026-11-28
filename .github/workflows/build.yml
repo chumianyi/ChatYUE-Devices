@@ -140,10 +140,13 @@ jobs:
             - SHA256：`${{ steps.verify.outputs.apk_sha256 }}`
             - 引擎：两仪 0.5.4 + 官方 ROM（随包内置，解压到应用私有目录）
             - 云端智能体 4 个，头像由图片模型生成；自建智能体只存本机
-            - 设备页可让智能体看屏幕、点击、滑动
+            - 设备页：本机 ML Kit 读屏出元素清单，智能体挑元素点击，落点由文字框中心精确计算
+            - 点击 / 长按 / 滑动 / 返回 / 主屏 / 多任务都是注入到两仪容器的真实触摸事件
 
             安装前允许未知来源；首次启动会在本机解压约 200MB 镜像。
-          files: dist/ChatYUE-4.1-arm64-${{ github.run_number }}/ChatYUE-4.1-arm64-${{ github.run_number }}.apk
+          files: |
+            dist/ChatYUE-4.1-arm64-${{ github.run_number }}/ChatYUE-4.1-arm64-${{ github.run_number }}.apk
+            dist/ChatYUE-4.1-arm64-${{ github.run_number }}/sha256.txt
 
       - name: Job summary
         run: |
