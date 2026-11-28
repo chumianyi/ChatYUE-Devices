@@ -56,6 +56,8 @@ class PhoneActor(
             }
             val history = ArrayList<String>()
             var finished = false
+            var prevTexts: List<String> = emptyList()
+            var prevLabel: String? = null
             for (i in 0 until maxSteps) {
                 if (!isActive) return@launch
                 onBusy("正在读屏幕…")
@@ -69,6 +71,12 @@ class PhoneActor(
                 val b64 = jpegBase64(scaled)
                 onBusy(if (i == 0) "正在读屏幕…" else "正在识别元素…")
                 val elems = ScreenText.read(scaled)
+                val texts = elems.map { it.text }
+                // 上一步点完画面没有任何变化，说明没点中，直接把这件事告诉模型
+                if (prevLabel != null && prevTexts.isNotEmpty() && texts == prevTexts && history.isNotEmpty()) {
+                    history[history.lastIndex] = "$prevLabel，但画面没有变化"
+                }
+                prevTexts = texts
                 val payload = elems.map { e ->
                     Cloud.Element(
                         e.id, e.text,
@@ -90,6 +98,7 @@ class PhoneActor(
                 val executed = execute(action, scaled.width, scaled.height)
                 onStep(PhoneStep(i, decision.thought, label, thumb(shot), if (executed) "" else "动作未执行"))
                 history.add(label)
+                prevLabel = label
                 when (type) {
                     "done" -> {
                         finished = true

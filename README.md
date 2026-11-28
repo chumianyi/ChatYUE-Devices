@@ -4,7 +4,7 @@ Android 客户端：Kotlin + Jetpack Compose + Miuix。内置两仪（twoyi）�
 
 - 最低系统：**Android 15（API 35）**，arm64-v8a
 - 编译目标：API 37 / build-tools 37.0.0
-- 安装包：约 **257 MB**（含 202 MB 两仪官方 ROM，未压缩存放）
+- 安装包：约 **267 MB**（含 202 MB 两仪官方 ROM，未压缩存放；含 ML Kit 中文识别模型）
 
 ## 功能
 
