@@ -86,19 +86,24 @@ fun DeviceScreen(
     var showLog by remember { mutableStateOf(false) }
     var logText by remember { mutableStateOf("") }
 
+    val main = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     val actor = remember {
         PhoneActor(
             ctx = ctx,
             scope = scope,
             onStep = { step ->
-                steps.add(0, step)
-                while (steps.size > 24) steps.removeAt(steps.size - 1)
+                main.post {
+                    steps.add(0, step)
+                    while (steps.size > 24) steps.removeAt(steps.size - 1)
+                }
             },
-            onBusy = { busyText = it },
+            onBusy = { text -> main.post { busyText = text } },
             onDone = { text, ok ->
-                result = text
-                busyText = ""
-                if (!ok) showLog = true
+                main.post {
+                    result = text
+                    busyText = ""
+                    if (!ok) showLog = true
+                }
             }
         )
     }
@@ -141,7 +146,7 @@ fun DeviceScreen(
         }
         steps.clear()
         result = ""
-        actor.start(taskText.trim(), agent?.name ?: "墨舟")
+        actor.start(taskText.trim())
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -188,7 +193,7 @@ fun DeviceScreen(
                         if (showLog) logText = Vm.logTail(ctx)
                     },
                     onBoot = { boot() },
-                    romSize = remember(failed) { folderSize(RomManager.getRootfsDir(ctx)) }
+                    romSize = remember(Vm.state) { folderSize(RomManager.getRootfsDir(ctx)) }
                 )
                 VmState.EXTRACTING -> BootingStage(status = Vm.status)
                 VmState.BOOTING, VmState.RUNNING -> {

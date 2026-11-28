@@ -96,15 +96,14 @@ object Cloud {
 
     suspend fun ensureConnected() {
         if (isOpen && socket != null) return
-        val deferred: CompletableDeferred<Boolean>
-        synchronized(this) {
+        val deferred = synchronized(this) {
             if (isOpen && socket != null) return
-            if (connecting == null) connecting = CompletableDeferred()
-            deferred = connecting!!
+            val d = connecting ?: CompletableDeferred<Boolean>().also { connecting = it }
             if (socket == null) {
                 val request = Request.Builder().url(url).build()
                 socket = http.newWebSocket(request, listener)
             }
+            d
         }
         val ok = try {
             withTimeout(15_000) { deferred.await() }

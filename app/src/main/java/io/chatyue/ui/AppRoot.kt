@@ -22,10 +22,6 @@ import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Smartphone
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.PersonOutline
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -68,10 +64,10 @@ enum class Tab(val label: String) {
 private data class NavSpec(val tab: Tab, val icon: ImageVector, val active: ImageVector)
 
 private val NAV = listOf(
-    NavSpec(Tab.Chat, Icons.Outlined.ChatBubbleOutline, Icons.Filled.ChatBubble),
-    NavSpec(Tab.Agents, Icons.Outlined.PersonOutline, Icons.Filled.Person),
-    NavSpec(Tab.Device, Icons.Outlined.Smartphone, Icons.Filled.Smartphone),
-    NavSpec(Tab.Settings, Icons.Outlined.Settings, Icons.Filled.Settings)
+    NavSpec(Tab.Chat, Icons.Filled.ChatBubble, Icons.Filled.ChatBubble),
+    NavSpec(Tab.Agents, Icons.Filled.Person, Icons.Filled.Person),
+    NavSpec(Tab.Device, Icons.Filled.Smartphone, Icons.Filled.Smartphone),
+    NavSpec(Tab.Settings, Icons.Filled.Settings, Icons.Filled.Settings)
 )
 
 @Composable

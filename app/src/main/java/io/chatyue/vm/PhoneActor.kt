@@ -42,7 +42,7 @@ class PhoneActor(
         onBusy("")
     }
 
-    fun start(task: String, agentName: String, maxSteps: Int = 16) {
+    fun start(task: String, maxSteps: Int = 16) {
         if (running) return
         job = scope.launch(Dispatchers.IO) {
             if (Vm.state != VmState.RUNNING) {

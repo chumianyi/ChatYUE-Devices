@@ -46,6 +46,7 @@ import io.chatyue.theme.UiTheme
 import io.chatyue.vm.Vm
 import io.chatyue.vm.VmState
 import io.twoyi.utils.RomManager
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
