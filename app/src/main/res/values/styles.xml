@@ -2,7 +2,7 @@
 <resources>
     <!-- Compose 承载主题，Activity 用透明无 ActionBar 的最小样式 -->
     <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:windowBackground">@color/paper</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
     </style>
 </resources>
