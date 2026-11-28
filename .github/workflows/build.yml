@@ -1,0 +1,121 @@
+name: Build ChatYUE Android
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chatyue-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  assemble:
+    name: Assemble release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CLOUD_SEED: ${{ secrets.CLOUD_SEED }}
+      GLM_KEY: ${{ secrets.GLM_KEY }}
+      SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+      SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+      SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Android SDK
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager --install "platforms;android-37" "build-tools;37.0.0"
+
+      - name: Decode signing keystore
+        run: |
+          set -euo pipefail
+          printf '%s' "${{ secrets.SIGNING_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/chatyue-release.jks"
+          echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/chatyue-release.jks" >> "$GITHUB_ENV"
+
+      - name: Fetch twoyi rootfs
+        run: |
+          set -euo pipefail
+          ASSETS=app/src/main/assets
+          mkdir -p "$ASSETS"
+          if [ ! -s "$ASSETS/rootfs.7z" ] || [ "$(stat -c%s "$ASSETS/rootfs.7z")" -lt 157286400 ]; then
+            curl -fL --retry 3 -o "$ASSETS/_twoyi.apk" \
+              "https://github.com/twoyi/twoyi/releases/download/0.5.4/twoyi_0.5.4-03211927-release.apk"
+            unzip -o -j "$ASSETS/_twoyi.apk" "assets/rootfs.7z" "assets/rom.ini" -d "$ASSETS"
+            rm -f "$ASSETS/_twoyi.apk"
+          fi
+          SIZE="$(stat -c%s "$ASSETS/rootfs.7z")"
+          echo "rootfs.7z bytes: $SIZE"
+          if [ "$SIZE" -lt 157286400 ]; then
+            echo "rootfs.7z 小于 150MB，终止构建" >&2
+            exit 1
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Assemble release
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Verify APK contents and size
+        id: verify
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/release/app-release.apk
+          SIZE="$(stat -c%s "$APK")"
+          echo "apk bytes: $SIZE"
+          if [ "$SIZE" -lt 209715200 ]; then
+            echo "APK 小于 200MB，终止构建" >&2
+            exit 1
+          fi
+          unzip -l "$APK" > apk-contents.txt
+          for entry in \
+            "assets/rootfs.7z" \
+            "lib/arm64-v8a/libtwoyi.so" \
+            "lib/arm64-v8a/libadb.so" \
+            "lib/arm64-v8a/libOpenglRender.so" \
+            "lib/arm64-v8a/libloader.so"; do
+            grep -F "$entry" apk-contents.txt || { echo "APK 缺少 $entry" >&2; exit 1; }
+          done
+          SHA="$(sha256sum "$APK" | cut -d' ' -f1)"
+          echo "apk_size=$SIZE" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Stage release artifact
+        run: |
+          set -euo pipefail
+          ART="ChatYUE-4.0-arm64-${{ github.run_number }}"
+          mkdir -p "dist/$ART"
+          cp app/build/outputs/apk/release/app-release.apk "dist/$ART/$ART.apk"
+          cp apk-contents.txt "dist/$ART/apk-contents.txt" || true
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChatYUE-4.0-arm64-${{ github.run_number }}-apk
+          path: dist/
+          retention-days: 30
+
+      - name: Job summary
+        run: |
+          {
+            echo "## ChatYUE 构建结果"
+            echo "- Run: ${{ github.run_id }} (#${{ github.run_number }})"
+            echo "- APK: ChatYUE-4.0-arm64-${{ github.run_number }}.apk"
+            echo "- 大小: ${{ steps.verify.outputs.apk_size }} 字节"
+            echo "- SHA256: \`${{ steps.verify.outputs.apk_sha256 }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -10,3 +10,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# 构建期获取的两仪 ROM 与临时文件，不入库
+/app/src/main/assets/rootfs.7z
+/app/src/main/assets/_twoyi.apk

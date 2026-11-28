@@ -1,45 +1,55 @@
-# ChatYUE（完全重构版 4.0）
+# ChatYUE 4.0 概念版
 
-> 本次为**完全重构**：UI 与业务逻辑全部使用 Kotlin + Jetpack Compose + 开源 Miuix 从零编写，不基于旧版页面。底层仅复用 twoyi 的**真引擎**（自编译 `libtwoyi.so`）与**官方 ROM**（`rootfs.7z`），不是概念模拟。
-
-最低 Android 12（API 31）。
+Android 客户端，Kotlin + Jetpack Compose + Miuix。内置 twoyi 引擎在本机运行一个 Android 容器，对话与设备操作在客户端完成；云端智能体通过服务端协议接入。
 
 ## 功能
 
-- **智能体**：4 个云端预置 + 自建智能体，每个都有一张头像图片（GLM `cogview-3-flash` 免费图片模型生成，未配置 Key 时本地 Canvas 绘制兜底）。
-- **本地聊天**：消息仅存本机，不上传云端；配置 GLM Key 后可获得云端智能体回复（`glm-4-flash`）。
-- **主题切换**：Material 3 / 开源 Miuix（`top.yukonga.miuix.kmp:miuix-ui`）运行时切换，支持跟随系统/浅色/深色。
-- **侧边栏**：ModalDrawer 导航（首页 / 智能体 / 本地聊天 / 两仪虚拟机 / 设置）。
-- **两仪虚拟机**：真 twoyi 容器，本地运行官方 Android ROM；AI 通过 `Renderer.handleTouch` / `sendKeycode` 真实注入点击、滑动、按键操作手机。UI 不暴露任何 IP/端口。
+- 智能体：云端预置智能体与本地自建智能体，自建数据只存本机。
+- 对话：本地聊天记录落本机；配置对话模型 Key 后走模型接口回复。
+- 主题：Material 3 与 Miuix 两套主题运行时切换，跟随系统 / 浅色 / 深色。
+- 容器：twoyi 引擎驱动的本机 Android 容器，画面由 SurfaceView 承载，点击、滑动、按键经引擎桥接注入。
 
-## 目录结构
+## 安装
 
-```
-app/src/main/java/io/chatyue/     # 全新 UI 与业务逻辑（Compose）
-  data/                           # 数据层（智能体、聊天、GLM 图片/对话）
-  engine/                         # 虚拟机控制器与 SurfaceView
-  theme/                          # M3 / Miuix 主题切换
-  ui/                             # 全部页面
-app/src/main/java/io/twoyi/       # 精简的 twoyi 引擎桥接类（剥离原 UI/埋点依赖）
-app/src/main/jniLibs/arm64-v8a/   # 自编译 libtwoyi.so + 引擎所需 so
-app/src/main/assets/              # rootfs.7z（构建前由脚本获取）、rom.ini
-server/                           # 配套 TCP 服务端
-```
+- 架构：arm64-v8a。
+- 系统：Android 15（API 35）及以上。
+- 从 Releases 下载 release APK，允许安装未知来源后安装。
 
 ## 构建
 
-工具链：JDK 17、Gradle 9.5、AGP 9.3.1、Kotlin 2.4.20（AGP 内置）、compileSdk 37、NDK 不作要求（so 已预编译）。
+唯一构建线在 GitHub Actions（`.github/workflows/build.yml`）：推送 `main` 后自动拉取 ROM、编译、签名并上传 APK。
+
+本地复现需要 JDK 21、Android SDK Platform 37、Build Tools 37.0.0：
 
 ```bash
-# 1. 获取官方 ROM（约 200MB，因超过 GitHub 单文件限制未入库）
+# 获取两仪 ROM（约 200MB，不入库）
 python3 scripts/fetch_rootfs.py
 
-# 2. 编译
-./gradlew assembleRelease
+# 编译 release
+./gradlew :app:assembleRelease
 ```
 
-签名密钥不入库；`app/build.gradle.kts` 中的 signingConfig 使用本地路径，按需修改。
+签名 keystore 不进仓库：CI 从仓库 Secret 解码 keystore 与密码后签名，本地未配置 Secret 时产出未签名 release 包。
 
-## 关于 ROM
+## 目录
 
-`rootfs.7z` 来自 twoyi 官方 release（`https://github.com/twoyi/twoyi/releases`）。本项目只使用其引擎与 ROM，未使用 twoyi 自带的任何界面代码。twoyi 源码遵循 MPL-2.0，见 LICENSE。
+```
+app/src/main/java/io/chatyue/   # UI、数据层、引擎控制器、主题
+app/src/main/java/io/twoyi/     # twoyi 引擎桥接类
+app/src/main/jniLibs/arm64-v8a/ # 引擎预编译 so
+app/src/main/assets/            # rootfs.7z（构建期获取）、rom.ini
+server/                         # 配套服务端参考实现
+```
+
+## 两仪容器来源
+
+`rootfs.7z` 与引擎 so 取自 twoyi 官方 0.5.4 release。本项目只复用其引擎与 ROM，未使用 twoyi 自带界面代码。twoyi 源码许可见 LICENSE。
+
+## 云端协议
+
+客户端与服务端之间的连接信封、消息类型与事件序列见 `server/README.md` 与 `server/` 目录下的参考实现。服务端地址不在客户端代码中明文存放，由构建期注入的种子在运行时拼装。
+
+## 许可
+
+- 应用代码：见 LICENSE。
+- twoyi 引擎与 ROM：MPL-2.0，版权归原作者。

@@ -1,8 +1,6 @@
-import java.text.SimpleDateFormat
-import java.util.Date
-
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -11,29 +9,35 @@ android {
     compileSdk = 37
     buildToolsVersion = "37.0.0"
 
-    val buildSerial = SimpleDateFormat("MMddHHmm").format(Date())
-
     defaultConfig {
         applicationId = "io.chatyue"
-        minSdk = 31
-        // targetSdk 保持 31：twoyi 引擎依赖旧的后台/广播行为，高 target 会触发限制
-        targetSdk = 31
-        versionCode = 100
-        versionName = "4.0.0-${buildSerial}"
+        minSdk = 35
+        targetSdk = 35
+
+        val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+        versionCode = runNumber + 100
+        versionName = "4.0.0"
 
         ndk {
             abiFilters += "arm64-v8a"
         }
+
+        // 云端地址种子与 GLM Key 由 CI 从 Secret 注入；本地缺省留空串
+        val cloudSeed = System.getenv("CLOUD_SEED") ?: ""
+        val glmKey = System.getenv("GLM_KEY") ?: ""
+        buildConfigField("String", "CLOUD_SEED", "\"$cloudSeed\"")
+        buildConfigField("String", "GLM_KEY", "\"$glmKey\"")
+        buildConfigField("String", "IMAGE_MODEL", "\"cogview-3-flash\"")
     }
 
     signingConfigs {
         create("release") {
-            val ks = file("/workspace/build-work/chatyue-release.jks")
-            if (ks.exists()) {
-                storeFile = ks
-                storePassword = "chatyue2026"
-                keyAlias = "chatyue"
-                keyPassword = "chatyue2026"
+            val keystoreFile = System.getenv("SIGNING_KEYSTORE_FILE")
+            if (!keystoreFile.isNullOrBlank() && file(keystoreFile).exists()) {
+                storeFile = file(keystoreFile)
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS") ?: "chatyue"
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
             }
         }
     }
@@ -42,7 +46,10 @@ android {
         release {
             isMinifyEnabled = false
             isDebuggable = false
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             signingConfig = signingConfigs.getByName("release")
         }
     }
@@ -52,20 +59,31 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    kotlin {
+        compilerOptions {
+            jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+        }
+    }
+
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     lint {
-        // twoyi 引擎依赖 targetSdk 31 的旧行为（后台启动/广播），禁止 lint 因此中断 release
-        disable += setOf("ExpiredTargetSdkVersion")
         abortOnError = false
     }
 
-    // assets/rootfs.7z 有 200MB，禁用压缩以加快打包并避免 aapt 卡死
+    // twoyi 引擎需要直接 exec 解压出来的 so，保留旧版打包并在安装时提取 native 库
     packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
-            excludes += setOf("META-INF/*", "META-INF/versions/9/module-info.class")
+            excludes += setOf(
+                "META-INF/*",
+                "META-INF/versions/9/module-info.class"
+            )
         }
     }
 
@@ -75,7 +93,7 @@ android {
 }
 
 dependencies {
-    // ---- Compose（对齐 Compose Multiplatform 1.12.0 / BOM 2026.08.00）----
+    // ---- Compose ----
     implementation(platform("androidx.compose:compose-bom:2026.08.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
@@ -85,7 +103,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.navigation:navigation-compose:2.10.2")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.core:core-ktx:1.13.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
@@ -93,7 +111,7 @@ dependencies {
     implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.4")
 
     // ---- twoyi 引擎必需的最小依赖 ----
-    implementation("com.hzy:libp7zip:1.7.0")          // 解压 rootfs.7z
-    implementation("org.apache.commons:commons-compress:1.20") // 读 7z 内的 rom.ini
-    implementation("com.github.topjohnwu.libsu:core:3.2.1")     // root / non-root shell
+    implementation("com.hzy:libp7zip:1.7.0")
+    implementation("org.apache.commons:commons-compress:1.20")
+    implementation("com.github.topjohnwu.libsu:core:3.2.1")
 }
